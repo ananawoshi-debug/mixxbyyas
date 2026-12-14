@@ -12,9 +12,8 @@ dotenv.config();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'submissions.json');
+const PUBLIC_DIR = path.join(__dirname, 'public');
 
-// On Railway, process.env.PORT is injected automatically (e.g. 8080).
-// Locally, fall back to 5000 as you requested.
 const PORT = process.env.PORT || 5000;
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const CHAT_ID = process.env.TELEGRAM_CHAT_ID;
@@ -97,7 +96,10 @@ app.use(cors({
   methods: ['POST', 'GET', 'OPTIONS']
 }));
 
-// Simple in-memory rate limit: 10 submissions per IP per minute
+// Serve the frontend (index.html, success.html) from /public
+app.use(express.static(PUBLIC_DIR));
+
+// Simple in-memory rate limit
 const rateBuckets = new Map();
 function rateLimit(req, res, next) {
   const ip = req.ip;
@@ -116,10 +118,6 @@ function rateLimit(req, res, next) {
 }
 
 // ---------- routes ----------
-app.get('/', (req, res) => {
-  res.json({ ok: true, service: 'mixx-backend', status: 'running' });
-});
-
 app.get('/health', (req, res) => {
   res.json({ ok: true, service: 'mixx-backend', time: new Date().toISOString() });
 });
@@ -187,6 +185,7 @@ await ensureDataFile();
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`✅ mixx-backend listening on http://0.0.0.0:${PORT}`);
+  console.log(`   Static files: ${PUBLIC_DIR}`);
   console.log(`   Telegram chat: ${CHAT_ID}`);
   console.log(`   Allowed origins: ${ALLOWED_ORIGINS.length ? ALLOWED_ORIGINS.join(', ') : '(any)'}`);
 });
