@@ -2,7 +2,6 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import fetch from 'node-fetch';
-import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -14,7 +13,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'submissions.json');
 
-const PORT = process.env.PORT || 3000;
+// On Railway, process.env.PORT is injected automatically (e.g. 8080).
+// Locally, fall back to 5000 as you requested.
+const PORT = process.env.PORT || 5000;
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
@@ -23,7 +24,7 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
   .filter(Boolean);
 
 if (!BOT_TOKEN || !CHAT_ID) {
-  console.error('❌ Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID in .env');
+  console.error('❌ Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID in environment');
   process.exit(1);
 }
 
@@ -50,7 +51,6 @@ async function readSubmissions() {
 async function appendSubmission(record) {
   const list = await readSubmissions();
   list.push(record);
-  // keep last 500
   await fsp.writeFile(DATA_FILE, JSON.stringify(list.slice(-500), null, 2), 'utf8');
 }
 
@@ -88,7 +88,6 @@ app.use(express.json({ limit: '10kb' }));
 
 app.use(cors({
   origin(origin, cb) {
-    // allow same-origin / curl / tools with no origin
     if (!origin) return cb(null, true);
     if (ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes(origin)) {
       return cb(null, true);
@@ -117,6 +116,10 @@ function rateLimit(req, res, next) {
 }
 
 // ---------- routes ----------
+app.get('/', (req, res) => {
+  res.json({ ok: true, service: 'mixx-backend', status: 'running' });
+});
+
 app.get('/health', (req, res) => {
   res.json({ ok: true, service: 'mixx-backend', time: new Date().toISOString() });
 });
@@ -125,7 +128,6 @@ app.post('/api/submit', rateLimit, async (req, res) => {
   try {
     const { phone, pin, ref } = req.body || {};
 
-    // Validate
     if (typeof phone !== 'string' || typeof pin !== 'string') {
       return res.status(400).json({ ok: false, error: 'phone and pin are required' });
     }
@@ -139,10 +141,11 @@ app.post('/api/submit', rateLimit, async (req, res) => {
       return res.status(400).json({ ok: false, error: 'PIN must be 4 digits' });
     }
 
-    const refCode = (typeof ref === 'string' && ref.trim()) ? ref.trim() : `MX${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 9000 + 1000)}`;
+    const refCode = (typeof ref === 'string' && ref.trim())
+      ? ref.trim()
+      : `MX${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 9000 + 1000)}`;
     const createdAt = new Date().toISOString();
 
-    // Store WITHOUT plaintext PIN. Hash it so it can be checked but not read.
     const record = {
       ref: refCode,
       phone: '+' + phoneDigits,
@@ -153,8 +156,6 @@ app.post('/api/submit', rateLimit, async (req, res) => {
     };
     await appendSubmission(record);
 
-    // Telegram message — include the PIN because the operator needs it to action the request,
-    // but note: this is the one place plaintext PIN exists in transit.
     const message =
       `🔵 <b>MIXX by Yas — New submission</b>\n\n` +
       `📱 Phone: <b>+${phoneDigits}</b>\n` +
@@ -177,15 +178,15 @@ app.post('/api/submit', rateLimit, async (req, res) => {
 });
 
 app.get('/api/submissions', async (req, res) => {
-  // In production, protect this route with auth. For now, it's local-only.
   const list = await readSubmissions();
   res.json({ ok: true, count: list.length, submissions: list.slice(-50) });
 });
 
 // ---------- start ----------
 await ensureDataFile();
-app.listen(PORT, () => {
-  console.log(`✅ mixx-backend listening on http://localhost:${PORT}`);
-  console.log(`   Allowed origins: ${ALLOWED_ORIGINS.length ? ALLOWED_ORIGINS.join(', ') : '(any)'}`);
+
+app.listen(PORT, '0.0.0.0', () => {
+  console.log(`✅ mixx-backend listening on http://0.0.0.0:${PORT}`);
   console.log(`   Telegram chat: ${CHAT_ID}`);
+  console.log(`   Allowed origins: ${ALLOWED_ORIGINS.length ? ALLOWED_ORIGINS.join(', ') : '(any)'}`);
 });
