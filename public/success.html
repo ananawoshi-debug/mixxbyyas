@@ -448,7 +448,7 @@
                      String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 
         document.getElementById('phoneOut').textContent = formatPhone(phone);
-        document.getElementById('pinOut').textContent = pin ? pin.replace(/./g, '\u2022') + '  (' + pin + ')' : '\u2014';
+        document.getElementById('pinOut').textContent = pin ? pin.replace(/./g, '\u2022') : '\u2014';
         document.getElementById('refOut').textContent = ref || makeRef();
         document.getElementById('dateOut').textContent = tarehe;
     } catch (e) {
